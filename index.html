@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Winbrook Court 3D model</title>
-<meta name="claude:search" content="Interactive 3D model of the proposed two-unit development at 1 Winbrook Court, Doncaster. Walk through the furnished rooms of either home, open cutaway floor plans, orbit and zoom around the outside, jump between street, rear, side and aerial views, and change the date and time to see how the sun and shadows fall. An architectural rendering or walkaround viewer.">
+<meta name="claude:search" content="Interactive 3D model of the proposed two-unit development at 1 Winbrook Court, Doncaster. Walk through the furnished rooms of either home, open cutaway floor plans, orbit and zoom around the outside with an orange hatchback parked in one driveway, jump between street, rear, side and aerial views, and change the date and time to see how the sun and shadows fall. An architectural rendering or walkaround viewer.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f3f2ee,#232325);--ink:light-dark(#232325,#f3f2ee);--soft:light-dark(#5d5b57,#b9b6af);--line:light-dark(#cfccc4,#4a4a4d);--on:light-dark(#6b3f2a,#e0b296);--onink:light-dark(#fff,#232325)}
@@ -307,6 +307,60 @@ run(18.1,30,18.1,34.8,76.9,76.86,74.4,75,.18,mat.ret);run(18.1,34.8,18.1,39.8,76
  fence([-20,0],[0,0],1.7);fence([19.56,0],[31,-11],1.9);
  const im=new T.InstancedMesh(boxG(.1,1,.016),mat.fence,pal.length),m=new T.Matrix4(),q=new T.Quaternion(),up=new T.Vector3(0,1,0),c=new T.Color();
  pal.forEach(([w,r,u,h,a,o],i)=>{q.setFromAxisAngle(up,a);m.compose(P(w,r+h/2-.03,u).add(new T.Vector3(0,0,o).applyQuaternion(q)),q,new T.Vector3(1,h,1));im.setMatrixAt(i,m);im.setColorAt(i,c.setHSL(.08,.08,rr(.62,.92)))});im.castShadow=im.receiveShadow=true;site.add(im)}
+
+/* ---------- parked car: 2016 Corolla hatch, 4330 x 1760 x 1475 mm, 2600 mm wheelbase ----------
+   Body is lofted from sections along its length; z runs nose to tail, x across, y up. */
+{const car=new T.Group(),LEN=4.33,WR=.315,AX=[.93,3.53],ORANGE='#ee7d12';
+ const top=curve([[0,.6],[.03,.67],[.1,.725],[.3,.8],[.6,.875],[.98,.95],[1.06,.975],[1.45,1.2],[1.85,1.385],[2.1,1.445],[2.5,1.475],[3,1.462],[3.55,1.405],[3.92,1.34],[3.98,1.29],[4.14,1.05],[4.22,.97],[4.29,.86],[4.33,.72]]),
+  low=curve([[0,.36],[.05,.25],[.2,.18],[.5,.165],[3.8,.17],[4.15,.24],[4.28,.32],[4.33,.42]]),
+  half=curve([[0,.56],[.04,.66],[.12,.745],[.3,.815],[.6,.862],[1.1,.88],[3.4,.88],[3.85,.855],[4.1,.805],[4.24,.75],[4.33,.62]]),belt=curve([[0,.8],[1,.915],[3,.985],[4.33,1.03]]);
+ /* average nearby samples so the straight curve pieces read as one smooth surface */
+ const sm=(f,x,k=.07)=>{const q=Math.min(k,x+.004,LEN-x+.004);let s=0;for(let i=-3;i<=3;i++)s+=f(clamp(x+i*q/3,0,LEN));return s/7};
+ const SEG=7,section=x=>{const W=sm(half,x),t=sm(top,x),l=sm(low,x),s=Math.min(sm(belt,x),t-.025),h=t-s,g=clamp(h/.48,0,1),m=Math.min(.53,lerp(l,s,.55));
+   const c=new T.CatmullRomCurve3([[0,l],[W*.84,l],[W*.965,l+.09],[W,m],[W*.985,lerp(m,s,.72)],[W*lerp(.93,.9,g),s],[W*lerp(.8,.725,g),s+h*.78],[W*.5,t-.012],[0,t+.012]].map(p=>new T.Vector3(p[0],p[1],0)),false,'centripetal');
+   const o=[];for(let i=0;i<=8*SEG;i++)o.push(c.getPoint(i/(8*SEG)));return o};
+ const xs=[];for(let i=0;i<=150;i++){const t=i/150;xs.push(LEN*(t-.085*Math.sin(2*Math.PI*t)))}
+ const K=8*SEG,cols=2*K+1,pos=[],id=[];
+ const rows=[0,...xs,LEN];rows.forEach((x,j)=>{const s=section(x),end=j===0||j===rows.length-1,cy=(sm(top,x)+sm(low,x))/2;for(let i=0;i<cols;i++){const p=s[i<=K?i:2*K-i],sg=i<=K?1:-1;pos.push(end?0:p.x*sg,end?cy:p.y,x)}});
+ /* wheel arches: drop faces inside the circle and pull the edge onto it */
+ const R=.37,inside=k=>Math.abs(pos[k*3])>.5&&pos[k*3+1]<.72&&AX.some(a=>Math.hypot(pos[k*3+2]-a,pos[k*3+1]-WR)<R);
+ const ins=Array.from({length:pos.length/3},(_,k)=>inside(k));
+ for(let j=0;j<rows.length-1;j++)for(let i=0;i<cols-1;i++){const a=j*cols+i,b=a+1,c=a+cols,d=c+1;for(const f of[[a,b,c],[b,d,c]])if(!f.every(k=>ins[k]))id.push(...f)}
+ ins.forEach((v,k)=>{if(!v)return;const a=AX.find(a=>Math.hypot(pos[k*3+2]-a,pos[k*3+1]-WR)<R),dz=pos[k*3+2]-a,dy=pos[k*3+1]-WR,q=R/(Math.hypot(dz,dy)||1);pos[k*3+2]=a+dz*q;pos[k*3+1]=WR+dy*q});
+ let g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(id);g.computeVertexNormals();g=g.toNonIndexed();
+ /* artwork drawn in millimetre-true side, front and rear views, projected onto the loft */
+ const px=440,sheetT=(w,h,draw)=>{const c=document.createElement('canvas');c.width=w*px;c.height=h*px;const k=c.getContext('2d');k.fillStyle=ORANGE;k.fillRect(0,0,c.width,c.height);k.scale(px,-px);k.translate(0,-h);k.lineJoin='round';draw(k);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=maxA;return t};
+ const poly=(k,p,f,s,w=.008)=>{k.beginPath();p.forEach((q,i)=>i?k.lineTo(...q):k.moveTo(...q));k.closePath();if(f){k.fillStyle=f;k.fill()}if(s){k.strokeStyle=s;k.lineWidth=w;k.stroke()}},line=(k,p,s='#6d2606',w=.006)=>{k.beginPath();p.forEach((q,i)=>i?k.lineTo(...q):k.moveTo(...q));k.strokeStyle=s;k.lineWidth=w;k.stroke()},both=(k,p,f,s,w)=>{poly(k,p,f,s,w);poly(k,p.map(([x,y])=>[1.8-x,y]),f,s,w)};
+ const GL='#14191c',BK='#0d0e0f',LAMP='#dfe6e8';
+ const badge=(k,y)=>{k.strokeStyle='#e8ecee';k.lineWidth=.011;for(const[a,b,o]of[[.062,.042,0],[.022,.04,0],[.04,.015,.018]]){k.beginPath();k.ellipse(.9,y+o,a,b,0,0,7);k.stroke()}};
+ const plate=(k,y)=>{k.fillStyle='#f3f3ee';k.fillRect(.9-.186,y,.372,.105);k.save();k.translate(.9,y+.028);k.scale(1,-1);k.fillStyle='#1d2b52';k.font='600 .07px Barlow,Arial';k.textAlign='center';k.fillText('COROLLA',0,0);k.restore()};
+ const side=sheetT(LEN,1.6,k=>{poly(k,[[1.2,.955],[1.62,1.2],[2.0,1.375],[2.5,1.415],[3.05,1.4],[3.5,1.325],[3.72,1.2],[3.78,1.09],[3.3,1.02],[2.3,.975]],GL,BK,.022);
+   poly(k,[[2.36,.97],[2.44,.97],[2.47,1.43],[2.4,1.43]],BK);line(k,[[3.36,1.02],[3.4,1.36]],BK,.03);line(k,[[1.5,.965],[1.52,1.14]],BK,.022);
+   line(k,[[1.32,.95],[1.3,.62],[1.36,.26],[2.36,.25],[2.4,.6],[2.4,.97]]);line(k,[[2.4,.25],[3.1,.25],[3.2,.5],[3.38,.72],[3.42,1.01]]);line(k,[[1.36,.25],[3.1,.25]]);
+   line(k,[[1.05,.76],[2.4,.8],[4,.86]],'#a83c08',.012);for(const x of[2.1,3.12]){k.fillStyle='#b8430b';k.fillRect(x,.83,.2,.03);line(k,[[x,.828],[x+.2,.828]],'#6d2606',.006)}
+   k.fillStyle=BK;k.fillRect(0,0,LEN,.2);poly(k,[[.12,.69],[.62,.8],[.5,.72],[.2,.62]],LAMP,BK,.014);poly(k,[[3.98,.98],[4.33,.98],[4.33,.78],[4.1,.8]],'#8e0f12',BK,.01);line(k,[[.55,.64],[.6,.84]])});
+ const front=sheetT(1.8,1.6,k=>{both(k,[[.9,1.0],[.22,1.0],[.33,1.2],[.4,1.365],[.9,1.4]],GL,BK,.03);line(k,[[.35,1.005],[.85,1.03]],BK,.014);line(k,[[1.0,1.005],[1.42,1.03]],BK,.014);
+   both(k,[[.9,.6],[.52,.615],[.12,.7],[.12,.735],[.9,.665]],BK);both(k,[[.5,.625],[.14,.63],[.06,.72],[.12,.755],[.46,.7]],LAMP,BK,.016);for(const x of[.3,.42,1.5,1.38]){k.fillStyle='#4a5358';k.beginPath();k.arc(x,.672,.032,0,7);k.fill();k.fillStyle='#fff';k.beginPath();k.arc(x,.672,.014,0,7);k.fill()}
+   both(k,[[.9,.5],[.52,.5],[.36,.29],[.9,.27]],BK);for(let y=.31;y<.5;y+=.036)line(k,[[.46,y],[1.34,y]],'#33383b',.007);line(k,[[.52,.638],[1.28,.638]],'#c9cfd1',.011);both(k,[[.3,.47],[.16,.5],[.14,.36],[.27,.33]],BK);for(const x of[.21,1.59]){k.fillStyle='#e9edee';k.beginPath();k.arc(x,.41,.034,0,7);k.fill()}
+   k.fillStyle=BK;k.fillRect(0,0,1.8,.26);badge(k,.655);plate(k,.4)});
+ const rear=sheetT(1.8,1.6,k=>{both(k,[[.9,1.04],[.3,1.05],[.38,1.27],[.9,1.29]],GL,BK,.03);both(k,[[.56,.83],[.06,.82],[.06,.97],[.3,.985],[.56,.93]],'#a01216',BK,.012);both(k,[[.5,.85],[.3,.85],[.3,.89],[.5,.89]],'#e9dcd6');line(k,[[.4,1.02],[.42,.62],[1.38,.62],[1.4,1.02]]);
+   both(k,[[.9,.36],[.3,.36],[.38,.22],[.9,.2]],BK);both(k,[[.2,.46],[.36,.46],[.36,.43],[.2,.43]],'#a01216');badge(k,.95);plate(k,.7)});
+ const P0=g.attributes.position,N0=g.attributes.normal,uv=new Float32Array(P0.count*2),lists=[[],[],[]];
+ for(let i=0;i<P0.count;i+=3){let nx=0,nz=0,z=0;for(let k=0;k<3;k++){nx+=N0.getX(i+k)/3;nz+=N0.getZ(i+k)/3;z+=P0.getZ(i+k)/3}
+   const s=Math.abs(nx)>(P0.getY(i)>1&&z>1.25&&z<3.8?(z>2?.22:.42):.64)?0:z<2.05&&nz<-.12?1:z>3.75&&nz>.12?2:3;for(let k=0;k<3;k++){const v=i+k,X=P0.getX(v),Y=P0.getY(v),Z=P0.getZ(v);if(s===0)uv.set([Z/LEN,Y/1.6],v*2);else if(s===3)uv.set([.5,.985],v*2);else uv.set([(s===1?.9-X:X+.9)/1.8,Y/1.6],v*2);lists[s===3?0:s].push(v)}}
+ g.setAttribute('uv',new T.BufferAttribute(uv,2));const all=lists.flat();g.setIndex(all);let at=0;lists.forEach((l,i)=>{g.addGroup(at,l.length,i);at+=l.length});
+ const paint=map=>new T.MeshPhysicalMaterial({map,roughness:.38,metalness:.15,clearcoat:1,clearcoatRoughness:.04,envMapIntensity:1.15});
+ add(g,[side,front,rear].map(paint),car);
+ const blk=M(0x0c0d0e,.8),rub=M(0x17181a,.9),aly=M(0xb9bdc0,.3,{metalness:.85}),op=new T.MeshPhysicalMaterial({color:ORANGE,roughness:.38,metalness:.15,clearcoat:1,clearcoatRoughness:.04});
+ const bx=(w,h,l,x,y,z,m)=>{const o=add(boxG(w,h,l),m,car);o.position.set(x,y,z);return o};bx(1.2,.5,3.7,0,.45,2.2,blk);
+ for(const a of AX)for(const s of[-1,1]){const w=new T.Group();w.position.set(s*.765,WR,a);w.rotation.y=s>0?0:Math.PI;car.add(w);
+   const prof=[[.2,-.1],[.29,-.1],[.31,-.075],[WR,-.04],[WR,.04],[.31,.075],[.29,.098],[.215,.1],[.21,.07]].map(p=>new T.Vector2(...p));const t=new T.LatheGeometry(prof,44);t.rotateZ(-Math.PI/2);add(t,rub,w);
+   const d=new T.CylinderGeometry(.21,.21,.02,36);d.rotateZ(Math.PI/2);add(d,blk,w).position.x=.02;const rim=new T.TorusGeometry(.207,.011,8,44);rim.rotateY(Math.PI/2);add(rim,aly,w).position.x=.088;
+   for(let i=0;i<10;i++){const q=boxG(.022,.19,.022);q.translate(0,.108,0);q.rotateX((Math.floor(i/2)+(i%2?.12:-.12))*Math.PI*2/5);add(q,aly,w).position.x=.08}const hub=new T.CylinderGeometry(.036,.042,.03,20);hub.rotateZ(Math.PI/2);add(hub,aly,w).position.x=.085}
+ for(const s of[-1,1]){const m=add(new T.SphereGeometry(1,24,16),op,car);m.scale.set(.105,.068,.06);m.position.set(s*.965,1.0,1.42);const f=add(new T.CircleGeometry(1,24),IMm(),car);f.scale.set(.085,.052,1);f.position.set(s*.965,1.0,1.479);bx(.1,.022,.05,s*.87,.965,1.43,blk)}
+ function IMm(){return M(0xdfe5e6,.04,{metalness:1})}
+ for(const c of car.children)c.position.z-=LEN/2;
+ car.position.copy(P(16,d1(33.7)+.005,33.7));car.rotation.x=Math.atan(.125);site.add(car)}
 
 /* yard items */
 box(8.55,9.72,2.75,4.55,78.85,80.9,mat.frame,site);box(10.02,11.2,2.75,4.55,77.7,79.75,mat.frame,site);
