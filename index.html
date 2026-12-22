@@ -12,7 +12,10 @@ html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.4 Barlow,"Segoe UI",sans-serif;display:flex;flex-direction:column;overflow:hidden}
 main{position:relative;flex:1;min-height:0;background:#a9bccb;overflow:hidden}
 canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
-#msg{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px;color:#232325;font-size:18px}
+#msg{position:absolute;inset:0;z-index:2;display:grid;align-content:center;justify-items:center;gap:12px;text-align:center;padding:24px;background:#c3d0da;color:#232325;font-size:18px}
+#msg p{margin:0}#pct{font-size:15px;font-variant-numeric:tabular-nums}
+#bar{width:min(320px,100%);height:10px;border-radius:5px;background:#fff;overflow:hidden}#bar i{display:block;height:100%;background:#6b3f2a;transform:scaleX(0);transform-origin:left;transition:transform .35s ease-out}
+@media(prefers-reduced-motion:reduce){#bar i{transition:none}}
 .tag{position:absolute;left:0;top:0;padding:3px 10px;background:#232325;color:#fff;font-size:14px;border-radius:3px;pointer-events:none;white-space:nowrap}
 header{padding:12px 16px 0;display:flex;flex-wrap:wrap;gap:2px 16px;align-items:baseline}
 h1{font-size:22px;line-height:1.1;font-weight:600;margin:0}
@@ -48,7 +51,7 @@ footer{grid-area:2/2;max-height:none;align-content:flex-start}#mode{flex:none;wi
 }
 </style></head><body>
 <header><h1>1 Winbrook Court, Doncaster</h1><p>Built from the Rev B plans. Furniture, finishes, planting and surroundings are illustrative.</p></header>
-<main id="stage"><p id="hint" hidden>Drag to look. Tap the floor to walk, stairs included. Arrow keys work too.</p><div id="msg">Building the model…</div></main>
+<main id="stage"><p id="hint" hidden>Drag to look. Tap the floor to walk, stairs included. Arrow keys work too.</p><div id="msg"><p id="stagename" role="status">Downloading the 3D engine</p><div id="bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div><p id="pct">0%</p></div></main>
 <footer id="panel">
 <div class="row" id="mode" role="group" aria-label="Where to look"><button data-m="out" aria-pressed="true">Outside</button><button data-m="1" aria-pressed="false">Inside Unit 1</button><button data-m="2" aria-pressed="false">Inside Unit 2</button></div>
 <button id="more" aria-expanded="false" aria-controls="panel">Options</button>
@@ -60,7 +63,13 @@ footer{grid-area:2/2;max-height:none;align-content:flex-start}#mode{flex:none;wi
 <p id="note">Built from the Rev B plans. Furniture, finishes, planting and surroundings are illustrative.</p>
 </footer>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script>addEventListener('error',e=>{const m=document.getElementById('msg');if(m)m.textContent='The 3D view could not load. It needs WebGL and an internet connection.'},true)</script>
+<script>
+/* loading progress: files fetched for the engine first, then each stage of the build as it finishes */
+function progress(p,name){const m=document.getElementById('msg');if(!m||m.dataset.failed)return;p=Math.max(p,+m.dataset.p||0);m.dataset.p=p;document.querySelector('#bar i').style.transform='scaleX('+p/100+')';document.getElementById('bar').setAttribute('aria-valuenow',Math.round(p));document.getElementById('pct').textContent=Math.round(p)+'%';if(name)document.getElementById('stagename').textContent=name}
+{const FILES=17,END=25;let n=0;try{new PerformanceObserver(l=>{n+=l.getEntries().filter(e=>e.name.includes('/three@')).length;progress(Math.min(1,n/FILES)*END)}).observe({type:'resource',buffered:true})}catch{}
+const fail=()=>{const m=document.getElementById('msg');if(m){m.dataset.failed=1;m.textContent='The 3D view could not load. It needs WebGL and an internet connection. Try reloading the page.'}};
+addEventListener('error',e=>{if(!e.target.tagName||e.target.tagName==='SCRIPT')fail()},true);addEventListener('unhandledrejection',fail)}
+</script>
 <script type="module">
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -77,6 +86,9 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
    r = reduced level (AHD) exactly as printed on the drawings.
    World: x = w, y = r - 75, z = -u */
 const $=i=>document.getElementById(i), stage=$('stage');
+/* show a finished stage, then give the browser a moment to paint (the timer covers background tabs, where frames stop) */
+const stageDone=(p,name)=>{progress(p,name);return new Promise(r=>{let d=0;const go=()=>{if(!d++)setTimeout(r)};requestAnimationFrame(go);setTimeout(go,120)})};
+await stageDone(25,'Mixing materials');
 const P=(w,r,u)=>new T.Vector3(w,r-75,-u);
 const lerp=(a,b,t)=>a+(b-a)*t, clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 let seed=7; const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647}, rr=(a,b)=>lerp(a,b,rnd());
@@ -181,6 +193,7 @@ function unit(g,q){const[x0,x1]=g.span(q.a,q.b),{r0,r1}=q,z=-.11,f=.055;
 function slab(pts,r0,r1,m,parent=house){const sh=new T.Shape(pts.map(([w,u])=>new T.Vector2(w,u)));const g=new T.ExtrudeGeometry(sh,{depth:r1-r0,bevelEnabled:false});g.rotateX(-Math.PI/2);g.translate(0,r0-75,0);return add(g,m,parent)}
 const rect=(a,b,c,d)=>[[a,c],[b,c],[b,d],[a,d]];
 
+await stageDone(40,'Building the walls');
 /* ---------- the two dwellings ---------- */
 const PW=9.87;
 const nWin=(a,b,r0,r1,v=2)=>W(a,b,r0,r1,{v});
@@ -267,6 +280,7 @@ glassRail(16.47,16.49,8.95,11.2,81.02);glassRail(14.3,16.04,8.5,8.52,81.02);glas
  seam(10.1,16.8,11.3,29.2,83.93);seam(10.1,16.2,8.7,11.3,83.93);
  const im=new T.InstancedMesh(g,mat.roof,list.length),m=new T.Matrix4();list.forEach(([w,a,b,r],i)=>{m.makeScale(1,1,b-a);m.setPosition(P(w,r,(a+b)/2));im.setMatrixAt(i,m)});house.add(im)}
 
+await stageDone(43,'Shaping the ground');
 /* ---------- ground levels ---------- */
 const uf=w=>41.69-.102*w;                       // front boundary
 const street=w=>77.27-.105*clamp(w,-38,52)-.03*(Math.min(0,w+38)+Math.max(0,w-52));
@@ -359,6 +373,7 @@ nb(-14,2,-34,-22,1,mat.nbrick2,mat.ntile);nb(5,17,-32,-20,2,mat.nbrick,mat.ntile
  S(-58,-44,22,12,2,mat.nbrick2,mat.ntile2);S(-38,-25,21,13,2,mat.nbrick,mat.ntile);S(-20,-7,21,12,2,mat.nbrick2,mat.ntile);S(-2,11,22,12,2,mat.nbrick,mat.ntile2);S(17,30,21,14,1,mat.white,mat.ntile2);S(37,50,22,12,2,mat.nbrick2,mat.ntile)}
 {const w=23,u=uf(w)+3;const o=add(new T.CylinderGeometry(.13,.17,9.5,12),mat.fence,around);o.position.copy(P(-1.2,street(-1.2)+4.6,uf(-1.2)+2.9));box(-2.4,0,uf(-1.2)+2.85,uf(-1.2)+2.97,street(-1.2)+8.6,street(-1.2)+8.72,mat.fence,around)}
 
+await stageDone(48,'Growing the trees');
 /* ---------- planting: leaves are real geometry so they cast true shadows ---------- */
 function leafCloud(n,place,len,wid,cA,cB){if(lite&&n>800){n=Math.round(n*.45);wid*=1.5;len*=1.12}const p=[],nn=[],col=[],c=new T.Color(),a=new T.Color(cA),b=new T.Color(cB),v=new T.Vector3(),d=new T.Vector3(),s=new T.Vector3(),k=new T.Vector3();
   for(let i=0;i<n;i++){const o=place(v,d,k);d.normalize();s.set(rr(-1,1),rr(-1,1),rr(-1,1)).cross(d).normalize();const L=len*rr(.7,1.3),Wd=wid*rr(.7,1.3);
@@ -400,6 +415,7 @@ const bottle=ball(1500,.11,.016,'#54703a','#8a9a55',1.25),lav=ball(900,.16,.009,
  for(let w=6.6;w<14.4;w+=.5)if(Math.abs(w-7.75)>.6&&Math.abs(w-11.85)>.6&&Math.abs(w-PW)>.7)(rnd()<.5?b:c).push(g0(w,uf(w)-.6,.9));
  for(let u=12;u<30;u+=.9){b.push(g0(18.95,u,.8));if(u>24.8)c.push(g0(.7,u,.8))}
  plant(bottle,a,plants);plant(lav,l,plants);plant(lom,b,plants);plant(dia,c,plants)}
+await stageDone(52,'Laying the lawn');
 /* grass blades near the house */
 {const n=lite?24000:80000,g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute([-.006,0,0,.006,0,0,.008,.06,.014],3));g.setAttribute('normal',new T.Float32BufferAttribute([0,1,0,0,1,0,0,1,0],3));
  const im=new T.InstancedMesh(g,new T.MeshStandardMaterial({roughness:.9,side:T.DoubleSide}),n),m=new T.Matrix4(),q=new T.Quaternion(),e=new T.Euler(),c=new T.Color();let i=0,tries=0;
@@ -408,6 +424,7 @@ const bottle=ball(1500,.11,.016,'#54703a','#8a9a55',1.25),lav=ball(900,.16,.009,
   e.set(rr(-.5,.5),rnd()*6.28,rr(-.5,.5));q.setFromEuler(e);const s=rr(.6,1.4);m.compose(P(w,r-.005,u),q,new T.Vector3(1.3,s,1));im.setMatrixAt(i,m);im.setColorAt(i++,c.setHSL(rr(.2,.27),rr(.28,.42),rr(.2,.36)))}
  im.count=i;im.receiveShadow=true;im.frustumCulled=false;around.add(im)}
 
+await stageDone(55,'Fitting out the rooms');
 /* ---------- interiors ----------
    Written once in Unit 2 plan coordinates; Unit 1 is the mirror image about the party wall (w -> 19.59 - w).
    Room layout follows TP01-TP03. Finishes, furniture and lighting are illustrative. */
@@ -561,11 +578,13 @@ function dwelling(n){const U=UN[n],mw=w=>n===1?19.59-w:w;let F=0,Hc=0,L=0;const 
   room('Retreat and study',6.15,22.95,8.6,19.4,6.9,22.4);room('Master bedroom',6.65,12.9,8.6,9.2,7.4,10.4);room('Master ensuite',5.3,11.7,3.2,13.2,4.2,12.2);room('Walk-in robe',8.2,13.6,8.7,16.3,8.5,14.9);
   room('Bedroom 1',6.0,25.75,3.6,28.8,4.6,27.4);room('Bedroom 2',5.1,19.2,3.2,16.7,3.9,18);room('Bedroom 3',5.1,16.1,3.2,13.6,3.9,14.9);room('Bathroom',4.2,25.1,5.0,23.6,4.3,24.5);room('Landing and void',7.7,22.9,8.3,29,8.4,26.2,{down:-.2})}
 const pots=[];dwelling(2);dwelling(1);
+await stageDone(65,'Furnishing the rooms');
 for(const[m,gs]of bucket)if(m){const o=add(mergeGeometries(gs.map(g=>{for(const k of Object.keys(g.attributes))if(!['position','normal','uv'].includes(k))g.deleteAttribute(k);g.morphAttributes={};return g})),m,inner,m!==IM.screen&&m!==IM.lamp);o.frustumCulled=false}
 for(const[w0,w1,u0,u1,r0,r1]of boxes)for(const n of[1,2])UN[n].fl.forEach((f,l)=>{const a=n===1?Math.max(w0,9.8):w0,b=n===1?w1:Math.min(w1,9.79);if(l&&b>a&&r0<f+CUT&&r1>f+CUT)capG[n+'-'+l].list.push([a,b,u0,u1,f+CUT])});
 for(const k in capG)for(const[key,cm]of[['list',IM.capM],['soft',IM.softM]]){const g=capG[k].g,list=capG[k][key];if(list.length)add(mergeGeometries(list.map(([a,b,c,d,r])=>{const q=boxG(Math.max(.01,b-a),.012,Math.max(.01,d-c)),p=P((a+b)/2,r-.008,(c+d)/2);q.translate(p.x,p.y,p.z);return q})),cm,g,false)}
 plant(tuss('#3f6a3a','#7da05a'),pots,inner);
 
+await stageDone(68,'Setting the sun');
 /* ---------- sky, sun ---------- */
 const skyU={sun:{value:new T.Vector3(0,1,0)},low:{value:0},disc:{value:1}};
 const skyM=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,fog:false,uniforms:skyU,vertexShader:'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -682,7 +701,7 @@ function frame(now){requestAnimationFrame(frame);const gap=now-last,dt=Math.min(
   if(mode==='cut'&&showTags)for(const{e,n,r,p}of roomTags){if(n!==unitN||r.L!==cutL)continue;v3.copy(p).project(camera);e.hidden=false;e.style.transform=`translate(${(v3.x*.5+.5)*stage.clientWidth}px,${(-v3.y*.5+.5)*stage.clientHeight}px) translate(-50%,-50%)`}else for(const t of roomTags)t.e.hidden=true;
   if(mode==='out')for(const{e,p}of tags){v3.copy(p).project(camera);e.hidden=!showTags||v3.z>1;e.style.transform=`translate(${(v3.x*.5+.5)*stage.clientWidth}px,${(-v3.y*.5+.5)*stage.clientHeight}px) translate(-50%,-100%)`}}
 stage.prepend(renderer.domElement);renderer.domElement.addEventListener('webglcontextlost',()=>{const h=$('hint');h.textContent='This device ran out of graphics memory. Reload the page to try again.';h.hidden=false});renderer.domElement.setAttribute('role','img');renderer.domElement.setAttribute('aria-label','3D model of the two attached homes. Drag to orbit, scroll or pinch to zoom.');
-const start=s=>{if(s?.time){$('time').value=s.time;$('season').value=s.season}size();go(s?.view in VIEWS?s.view:'Street',true);setSun();if(s?.unit&&s.mode!=='out'){unitN=s.unit;listRooms();s.mode==='cut'?cutaway(s.cut):enter(rooms[unitN][s.room]??rooms[unitN][2])}$('msg').remove();const ro=new ResizeObserver(size);ro.observe(stage);requestAnimationFrame(frame)};
+const start=async s=>{if(s?.time){$('time').value=s.time;$('season').value=s.season}size();go(s?.view in VIEWS?s.view:'Street',true);setSun();if(s?.unit&&s.mode!=='out'){unitN=s.unit;listRooms();s.mode==='cut'?cutaway(s.cut):enter(rooms[unitN][s.room]??rooms[unitN][2])}await stageDone(70,'Drawing the first view');comp.render();progress(100);await new Promise(r=>setTimeout(r,60));$('msg').remove();const ro=new ResizeObserver(size);ro.observe(stage);requestAnimationFrame(frame)};
 window.claude?.hot?.snapshot?.(()=>({time:$('time').value,season:$('season').value,view,mode,unit:unitN,cut:cutL,room:$('room').value}));
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
 </script></body></html>
