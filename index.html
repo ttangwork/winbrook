@@ -31,17 +31,33 @@ header{padding-bottom:10px}
 #inside{display:flex;flex-wrap:wrap;gap:8px 14px}
 #hint{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);margin:0;width:max-content;max-width:calc(100% - 24px);padding:6px 12px;border-radius:4px;background:#232325d9;color:#fff;font-size:14px;text-align:center;pointer-events:none}
 .tag.room{pointer-events:auto;min-height:32px;border:0;padding:0 9px;font-size:13px;cursor:pointer}.tag.room:hover{background:#6b3f2a}
-@media(max-width:600px){.tag.room{min-height:26px;padding:0 6px}}
+#more,#note{display:none}
+#note{margin:0;color:var(--soft);font-size:14px;width:100%}
+/* phones, either way up: controls fold away behind one button */
+@media(max-width:600px),(max-height:500px){
+header{padding:8px 12px}h1{font-size:18px}header p{display:none}#note{display:block}
+footer{padding:8px 12px 10px;gap:8px;max-height:52%;overflow-y:auto;flex:none}
+#more{display:block}#mode{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}#mode button,#more{white-space:normal;font-size:14px;line-height:1.1;padding:0 6px}#more{width:76px}
+footer:not(.open)>:not(#mode):not(#more){display:none}
+.row{flex-wrap:wrap}#inside{width:100%}label[for=room],label[for=time]{width:100%}#room{flex:1}input[type=range]{flex:1;width:auto}
+.tag.room{min-height:30px;padding:0 7px}.tag.room::after{content:"";position:absolute;inset:-7px -3px}
+}
+@media(max-height:500px) and (orientation:landscape){
+body{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 224px}main{grid-area:1/1/3/2}header{grid-area:1/2}h1{font-size:16px}
+footer{grid-area:2/2;max-height:none;align-content:flex-start}#mode{flex:none;width:100%}#more{width:100%}
+}
 </style></head><body>
 <header><h1>1 Winbrook Court, Doncaster</h1><p>Built from the Rev B plans. Furniture, finishes, planting and surroundings are illustrative.</p></header>
-<main id="stage"><p id="hint" hidden>Drag to look. Tap the floor or use the arrow keys to walk, stairs included.</p><div id="msg">Building the model…</div></main>
-<footer>
+<main id="stage"><p id="hint" hidden>Drag to look. Tap the floor to walk, stairs included. Arrow keys work too.</p><div id="msg">Building the model…</div></main>
+<footer id="panel">
 <div class="row" id="mode" role="group" aria-label="Where to look"><button data-m="out" aria-pressed="true">Outside</button><button data-m="1" aria-pressed="false">Inside Unit 1</button><button data-m="2" aria-pressed="false">Inside Unit 2</button></div>
+<button id="more" aria-expanded="false" aria-controls="panel">Options</button>
 <div id="inside" hidden><label for="room">Room <select id="room"></select></label><div class="row" id="cuts" role="group" aria-label="Floor seen from above"><button data-l="0">Basement plan</button><button data-l="1">Ground plan</button><button data-l="2">First floor plan</button></div></div>
 <div class="row" id="views" role="group" aria-label="Viewpoint"></div>
 <label for="season">Date <select id="season"><option value="sep">22 September</option><option value="dec">21 December</option><option value="jun">21 June</option></select></label>
 <label for="time">Time <input id="time" type="range" min="7" max="18" step="0.25" value="11"><output id="clock" for="time"></output></label>
 <div class="row"><button id="plants" aria-pressed="true">Planting</button><button id="tags" aria-pressed="true">Labels</button></div>
+<p id="note">Built from the Rev B plans. Furniture, finishes, planting and surroundings are illustrative.</p>
 </footer>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script>addEventListener('error',e=>{const m=document.getElementById('msg');if(m)m.textContent='The 3D view could not load. It needs WebGL and an internet connection.'},true)</script>
@@ -66,6 +82,8 @@ const lerp=(a,b,t)=>a+(b-a)*t, clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 let seed=7; const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647}, rr=(a,b)=>lerp(a,b,rnd());
 const curve=pts=>x=>{if(x<=pts[0][0])return pts[0][1];for(let i=1;i<pts.length;i++)if(x<=pts[i][0])return lerp(pts[i-1][1],pts[i][1],(x-pts[i-1][0])/(pts[i][0]-pts[i-1][0]));return pts.at(-1)[1]};
 
+/* phones get smaller textures and shadows and fewer, larger leaves; any device that still struggles steps down further (see tune) */
+const lite=matchMedia('(pointer:coarse)').matches&&Math.min(screen.width,screen.height)<=600;
 const renderer=new T.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
 renderer.toneMapping=T.ACESFilmicToneMapping;
@@ -74,7 +92,7 @@ const scene=new T.Scene();scene.fog=new T.Fog(0xbccbd6,70,260);
 const camera=new T.PerspectiveCamera(42,1,.2,600);
 
 /* ---------- procedural textures ---------- */
-function tex(W,H,draw,mx,my,srgb=true){const c=document.createElement('canvas');c.width=W;c.height=H;draw(c.getContext('2d'),W,H);
+function tex(W,H,draw,mx,my,srgb=true){const c=document.createElement('canvas');const q=lite?.5:1,k=c.getContext('2d');c.width=W*q;c.height=H*q;k.scale(q,q);draw(k,W,H);
   const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(1/mx,1/my);t.anisotropy=maxA;if(srgb)t.colorSpace=T.SRGBColorSpace;return t}
 function speckle(g,W,H,n,cols,s0,s1){for(let i=0;i<n;i++){g.fillStyle=cols[rnd()*cols.length|0];const s=rr(s0,s1);g.fillRect(rnd()*W,rnd()*H,s,s)}}
 const BW=1.92,BH=2.064;
@@ -396,7 +414,7 @@ nb(-14,2,-34,-22,1,mat.nbrick2,mat.ntile);nb(5,17,-32,-20,2,mat.nbrick,mat.ntile
 {const w=23,u=uf(w)+3;const o=add(new T.CylinderGeometry(.13,.17,9.5,12),mat.fence,around);o.position.copy(P(-1.2,street(-1.2)+4.6,uf(-1.2)+2.9));box(-2.4,0,uf(-1.2)+2.85,uf(-1.2)+2.97,street(-1.2)+8.6,street(-1.2)+8.72,mat.fence,around)}
 
 /* ---------- planting: leaves are real geometry so they cast true shadows ---------- */
-function leafCloud(n,place,len,wid,cA,cB){const p=[],nn=[],col=[],c=new T.Color(),a=new T.Color(cA),b=new T.Color(cB),v=new T.Vector3(),d=new T.Vector3(),s=new T.Vector3(),k=new T.Vector3();
+function leafCloud(n,place,len,wid,cA,cB){if(lite&&n>800){n=Math.round(n*.45);wid*=1.5;len*=1.12}const p=[],nn=[],col=[],c=new T.Color(),a=new T.Color(cA),b=new T.Color(cB),v=new T.Vector3(),d=new T.Vector3(),s=new T.Vector3(),k=new T.Vector3();
   for(let i=0;i<n;i++){const o=place(v,d,k);d.normalize();s.set(rr(-1,1),rr(-1,1),rr(-1,1)).cross(d).normalize();const L=len*rr(.7,1.3),Wd=wid*rr(.7,1.3);
     const A=v.clone(),B=v.clone().addScaledVector(d,L*.45).addScaledVector(s,Wd),C=v.clone().addScaledVector(d,L),D=v.clone().addScaledVector(d,L*.45).addScaledVector(s,-Wd);
     c.copy(a).lerp(b,rnd()).multiplyScalar(o??1);for(const q of[A,B,C,A,C,D]){p.push(q.x,q.y,q.z);nn.push(k.x,k.y,k.z);col.push(c.r,c.g,c.b)}}
@@ -437,7 +455,7 @@ const bottle=ball(1500,.11,.016,'#54703a','#8a9a55',1.25),lav=ball(900,.16,.009,
  for(let u=12;u<30;u+=.9){b.push(g0(18.95,u,.8));if(u>24.8)c.push(g0(.7,u,.8))}
  plant(bottle,a,plants);plant(lav,l,plants);plant(lom,b,plants);plant(dia,c,plants)}
 /* grass blades near the house */
-{const n=80000,g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute([-.006,0,0,.006,0,0,.008,.06,.014],3));g.setAttribute('normal',new T.Float32BufferAttribute([0,1,0,0,1,0,0,1,0],3));
+{const n=lite?24000:80000,g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute([-.006,0,0,.006,0,0,.008,.06,.014],3));g.setAttribute('normal',new T.Float32BufferAttribute([0,1,0,0,1,0,0,1,0],3));
  const im=new T.InstancedMesh(g,new T.MeshStandardMaterial({roughness:.9,side:T.DoubleSide}),n),m=new T.Matrix4(),q=new T.Quaternion(),e=new T.Euler(),c=new T.Color();let i=0,tries=0;
  while(i<n&&tries++<9e5){let w,u,r;const k=rnd();if(k<.55){w=rr(-14,32);const d=rnd()<.8?rr(1.92,3.68):rr(.02,.48);if((w>1.8&&w<5.9)||(w>14.8&&w<18.3)||(w>-7.1&&w<-3.5))continue;u=uf(w)+d;r=street(w)}
   else{w=rr(.4,19.2);u=rnd()<.75?rr(31.2,41):rr(2.7,5.9);if(u>uf(w)||inDrive(w,u)||isBed(w,u))continue;r=ground(w,u)}
@@ -620,7 +638,7 @@ const skyM=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,fog:false,unif
 const dome=new T.Mesh(new T.SphereGeometry(400,48,32),skyM);dome.frustumCulled=false;dome.renderOrder=-1;scene.add(dome);
 const envScene=new T.Scene();envScene.add(new T.Mesh(new T.SphereGeometry(50,48,32),skyM));
 const pm=new T.PMREMGenerator(renderer);let envRT;
-const sun=new T.DirectionalLight(0xffffff,3);sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);const sc=sun.shadow.camera;sc.left=-34;sc.right=34;sc.top=30;sc.bottom=-30;sc.near=1;sc.far=190;sun.shadow.bias=-.0002;sun.shadow.normalBias=.03;sun.shadow.radius=2.5;
+const sun=new T.DirectionalLight(0xffffff,3);sun.castShadow=true;sun.shadow.mapSize.setScalar(lite?2048:4096);const sc=sun.shadow.camera;sc.left=-34;sc.right=34;sc.top=30;sc.bottom=-30;sc.near=1;sc.far=190;sun.shadow.bias=-.0002;sun.shadow.normalBias=.03;sun.shadow.radius=2.5;
 sun.target.position.copy(P(9.8,78,24));scene.add(sun,sun.target);
 /* clock is local time; meridian offset and equation of time are applied */
 const SEAS={sep:{dec:0,off:-12.5},dec:{dec:-23.44,off:-77.5},jun:{dec:23.44,off:-21.5}};
@@ -675,20 +693,23 @@ function apply(){const ins=mode!=='out',cut=mode==='cut';setGlass(ins);inner.vis
   for(const k in capG)capG[k].g.visible=cut&&k===unitN+'-'+cutL;sun.castShadow=!cut;
   ctl.enabled=mode!=='walk';ctl.maxPolarAngle=cut?1.25:1.62;
   for(const b of $('mode').children)b.setAttribute('aria-pressed',b.dataset.m===(ins?String(unitN):'out'));
-  $('views').hidden=ins;$('inside').hidden=!ins;$('hint').hidden=mode!=='walk';for(const i of['season','time'])$(i).parentElement.hidden=cut;ao.enabled=!(cut&&!cutL);ao.updateGtaoMaterial({radius:mode==='walk'?.45:.9});$('plants').hidden=ins;$('tags').hidden=mode==='walk';
+  $('views').hidden=ins;$('inside').hidden=!ins;$('hint').hidden=mode!=='walk';for(const i of['season','time'])$(i).parentElement.hidden=cut;ao.enabled=!(cut&&!cutL)&&drop<2;ao.updateGtaoMaterial({radius:mode==='walk'?.45:.9});$('plants').hidden=ins;$('tags').hidden=mode==='walk';
   for(const b of $('cuts').children)b.setAttribute('aria-pressed',cut&&+b.dataset.l===cutL);if(cut)$('room').value='';
   for(const t of tags)t.e.hidden=true;for(const t of roomTags)t.e.hidden=true;
   size();setSun()}
 function cutaway(l){mode='cut';cutL=l;fly=null;apply();const t=P(unitN===1?13.9:5.7,UN[unitN].fl[l],l?19:26.4),d=(l?21:14)*clamp(1.5/camera.aspect,1,2.1);ctl.target.copy(t);const tall=camera.aspect<1.05;camera.position.copy(t).add(tall?new T.Vector3(.01,(l?19:13)*1.02,(l?19:13)*.3):new T.Vector3(unitN===1?d*.42:-d*.42,d*.98,.01));ctl.update();dirty()}
 function listRooms(){const names=['Basement','Ground floor','First floor'];$('room').innerHTML='<option value="" disabled>Choose a room</option>'+[1,2,0].map(l=>`<optgroup label="${names[l]}">${rooms[unitN].map((r,i)=>r.L===l?`<option value="${i}">${r.name}</option>`:'').join('')}</optgroup>`).join('')}
+$('more').onclick=()=>{const o=$('panel').classList.toggle('open');$('more').setAttribute('aria-expanded',o);$('more').textContent=o?'Hide options':'Options'};
+/* reframe when the phone is turned */
+matchMedia('(orientation:portrait)').addEventListener('change',()=>setTimeout(()=>{if(mode==='cut')cutaway(cutL);else if(mode==='out'&&lite)go(view,true)},150));
 $('mode').onclick=e=>{const m=e.target.dataset.m;if(!m)return;if(m==='out'){mode='out';apply();go(view,true);return}const same=mode==='walk'?$('room').value:'',l=mode==='cut'?cutL:-1;unitN=+m;listRooms();if(l>=0)cutaway(l);else enter(rooms[unitN][same||rooms[unitN].findIndex(r=>r.name==='Entry')])};
 $('room').onchange=e=>enter(rooms[unitN][e.target.value]);
 $('cuts').onclick=e=>{if(e.target.dataset.l)cutaway(+e.target.dataset.l)};
 const roomTags=[1,2].flatMap(n=>rooms[n].map(r=>{const e=document.createElement('button');e.className='tag room';e.textContent=r.name;e.hidden=true;e.onclick=()=>enter(r);stage.append(e);return{e,n,r,p:P(r.cw,r.F+.9,r.cu)}}));
 {const cv=renderer.domElement;let d=null;
- cv.addEventListener('pointerdown',e=>{if(mode!=='walk')return;d={x:e.clientX,y:e.clientY,m:0};cv.setPointerCapture(e.pointerId)});
- cv.addEventListener('pointermove',e=>{if(!d||mode!=='walk')return;const x=e.clientX-d.x,y=e.clientY-d.y;d.m+=Math.abs(x)+Math.abs(y);d.x=e.clientX;d.y=e.clientY;if(d.m<6)return;me.yaw-=x*.0042;me.pitch=clamp(me.pitch+y*.0036,-1.2,1.2);aim()});
- cv.addEventListener('pointerup',e=>{if(mode==='walk'&&d&&d.m<6){const b=cv.getBoundingClientRect(),v=new T.Vector3((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2,.5).unproject(camera).sub(camera.position).normalize();
+ cv.addEventListener('pointerdown',e=>{if(mode!=='walk'||!e.isPrimary)return;d={x:e.clientX,y:e.clientY,m:0,k:e.pointerType==='touch'?14:6};cv.setPointerCapture(e.pointerId)});
+ cv.addEventListener('pointermove',e=>{if(!d||mode!=='walk'||!e.isPrimary)return;const x=e.clientX-d.x,y=e.clientY-d.y;d.m+=Math.abs(x)+Math.abs(y);d.x=e.clientX;d.y=e.clientY;if(d.m<d.k)return;$('hint').hidden=true;me.yaw-=x*.0042;me.pitch=clamp(me.pitch+y*.0036,-1.2,1.2);aim()});
+ cv.addEventListener('pointerup',e=>{if(mode==='walk'&&d&&d.m<d.k){$('hint').hidden=true;const b=cv.getBoundingClientRect(),v=new T.Vector3((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2,.5).unproject(camera).sub(camera.position).normalize();
    const k=v.y<-.02?Math.min(9,EYE/-v.y):4,h=Math.hypot(v.x,v.z)||1,L=v.y<-.02?k*h:4;walkTo={w:me.w+v.x/h*L,u:me.u-v.z/h*L};dirty()}d=null});cv.addEventListener('pointercancel',()=>{d=null});
  cv.addEventListener('wheel',e=>{if(mode!=='walk')return;e.preventDefault();const s=clamp(-e.deltaY*.003,-.3,.3);step(Math.sin(me.yaw)*s,Math.cos(me.yaw)*s);walkTo=null;dirty()},{passive:false});
  const K={ArrowUp:'f',KeyW:'f',ArrowDown:'b',KeyS:'b',ArrowLeft:'l',ArrowRight:'r',KeyA:'sl',KeyD:'sr'};
@@ -697,21 +718,24 @@ function walk(dt){if(keys.size){const k=x=>keys.has(x)?1:0;me.yaw+=(k('r')-k('l'
   if(walkTo){const a=walkTo.w-me.w,b=walkTo.u-me.u,L=Math.hypot(a,b),s=Math.min(L,2.6*dt);const w0=me.w,u0=me.u;if(L<.05||!step(a/L*s,b/L*s)||Math.hypot(me.w-w0,me.u-u0)<s*.15)walkTo=null;aim()}
   if(Math.abs(me.y-me.f)>.002){me.y+=(me.f-me.y)*Math.min(1,dt*9);aim()}else if(me.y!==me.f){me.y=me.f;aim()}}
 
-const rt=new T.WebGLRenderTarget(4,4,{type:T.HalfFloatType,samples:4});
+const rt=new T.WebGLRenderTarget(4,4,{type:T.HalfFloatType,samples:lite?2:4});
 const comp=new EffectComposer(renderer,rt);comp.addPass(new RenderPass(scene,camera));
-const ao=new GTAOPass(scene,camera,4,4);ao.updateGtaoMaterial({radius:.9,distanceExponent:1.4,thickness:1.2,scale:1.15,samples:16});ao.blendIntensity=.9;comp.addPass(ao);comp.addPass(new OutputPass());
+const ao=new GTAOPass(scene,camera,4,4);ao.updateGtaoMaterial({radius:.9,distanceExponent:1.4,thickness:1.2,scale:1.15,samples:lite?8:16});ao.blendIntensity=.9;comp.addPass(ao);comp.addPass(new OutputPass());
+let drop=0,slow=0,seen=0,ran=false;
+/* watch real frame times while the view is moving; lower the resolution, then the soft shading, if they stay slow */
+function tune(ms){if(ms>400)return;seen++;if(ms>48)slow++;if(seen<24)return;if(slow>16&&drop<2){drop++;if(drop===2)ao.enabled=false;size()}seen=slow=0}
 function size(){const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;camera.aspect=w/h;camera.near=mode==='walk'?.06:.2;camera.fov=mode==='walk'?clamp(74/Math.max(.9,Math.min(1.25,camera.aspect)),58,80):clamp(2*Math.atan(Math.tan(.36)*Math.max(1,1.35/camera.aspect))*57.3,41,66);camera.updateProjectionMatrix();
-  const d=Math.min(devicePixelRatio,w<700?1.75:2);renderer.setPixelRatio(d);renderer.setSize(w,h,false);comp.setPixelRatio(d);comp.setSize(w,h);dirty()}
+  const d=Math.min(devicePixelRatio,[lite?1.5:2,1.25,1][drop]);renderer.setPixelRatio(d);renderer.setSize(w,h,false);comp.setPixelRatio(d);comp.setSize(w,h);dirty()}
 const v3=new T.Vector3();let last=0;
-function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;
+function frame(now){requestAnimationFrame(frame);const gap=now-last,dt=Math.min(.05,gap/1000);last=now;if(ran)tune(gap);ran=false;
   if(fly){fly.t=Math.min(1,fly.t+dt/1.3);const e=fly.t*fly.t*(3-2*fly.t);camera.position.lerpVectors(fly.p0,fly.p,e);/* arc over the roofs when crossing the house */
     const cross=Math.hypot(fly.p0.x-fly.p.x,fly.p0.z-fly.p.z);camera.position.y+=Math.sin(e*Math.PI)*Math.min(14,cross*.28);ctl.target.lerpVectors(fly.t0,fly.t1,e);if(fly.t>=1)fly=null;dirty()}
   if(mode==='walk')walk(dt);else ctl.update();
   if(mode==='out'){const w=camera.position.x,u=-camera.position.z,fr=uf(w),gy=(u>fr?street(w):(w>0&&w<19.56&&u>0?ground(w,u):nat(w,u)))-75+.5;if(camera.position.y<gy){camera.position.y=gy;camera.lookAt(ctl.target)}}
-  if(need<=0)return;need--;comp.render();
+  if(need<=0)return;need--;ran=true;comp.render();
   if(mode==='cut'&&showTags)for(const{e,n,r,p}of roomTags){if(n!==unitN||r.L!==cutL)continue;v3.copy(p).project(camera);e.hidden=false;e.style.transform=`translate(${(v3.x*.5+.5)*stage.clientWidth}px,${(-v3.y*.5+.5)*stage.clientHeight}px) translate(-50%,-50%)`}else for(const t of roomTags)t.e.hidden=true;
   if(mode==='out')for(const{e,p}of tags){v3.copy(p).project(camera);e.hidden=!showTags||v3.z>1;e.style.transform=`translate(${(v3.x*.5+.5)*stage.clientWidth}px,${(-v3.y*.5+.5)*stage.clientHeight}px) translate(-50%,-100%)`}}
-stage.prepend(renderer.domElement);renderer.domElement.setAttribute('role','img');renderer.domElement.setAttribute('aria-label','3D model of the two attached homes. Drag to orbit, scroll or pinch to zoom.');
+stage.prepend(renderer.domElement);renderer.domElement.addEventListener('webglcontextlost',()=>{const h=$('hint');h.textContent='This device ran out of graphics memory. Reload the page to try again.';h.hidden=false});renderer.domElement.setAttribute('role','img');renderer.domElement.setAttribute('aria-label','3D model of the two attached homes. Drag to orbit, scroll or pinch to zoom.');
 const start=s=>{if(s?.time){$('time').value=s.time;$('season').value=s.season}size();go(s?.view in VIEWS?s.view:'Street',true);setSun();if(s?.unit&&s.mode!=='out'){unitN=s.unit;listRooms();s.mode==='cut'?cutaway(s.cut):enter(rooms[unitN][s.room]??rooms[unitN][2])}$('msg').remove();const ro=new ResizeObserver(size);ro.observe(stage);requestAnimationFrame(frame)};
 window.claude?.hot?.snapshot?.(()=>({time:$('time').value,season:$('season').value,view,mode,unit:unitN,cut:cutL,room:$('room').value}));
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
