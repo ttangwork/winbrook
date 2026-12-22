@@ -34,6 +34,11 @@ header{padding-bottom:10px}
 #inside{display:flex;flex-wrap:wrap;gap:8px 14px}
 #hint{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);margin:0;width:max-content;max-width:calc(100% - 24px);padding:6px 12px;border-radius:4px;background:#232325d9;color:#fff;font-size:14px;text-align:center;pointer-events:none}
 .tag.room{pointer-events:auto;min-height:32px;border:0;padding:0 9px;font-size:13px;cursor:pointer}.tag.room:hover{background:#6b3f2a}
+#tourgo{position:absolute;left:12px;top:12px;z-index:1;display:flex;gap:8px}
+#tourgo button,#tour button{background:#232325;color:#fff;border-color:#77777c;font-size:15px}@media(hover:hover){#tourgo button:hover,#tour button:hover:enabled{background:#6b3f2a}}
+#tour{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:1;width:max-content;max-width:calc(100% - 24px);padding:10px 14px 12px;border-radius:4px;background:#232325e6;color:#fff;text-align:center}
+#tour p{margin:0}#tname{font-size:18px;font-weight:600}#tsub{font-size:14px;color:#d5d2ca}#tour div{display:flex;justify-content:center;gap:6px;margin-top:8px}#tour button:disabled{opacity:.45;cursor:default;background:#232325}
+#tplay{min-width:82px}#tour :focus-visible,#tourgo :focus-visible{outline-color:#e0b296}
 #more,#note{display:none}
 #note{margin:0;color:var(--soft);font-size:14px;width:100%}
 /* phones, either way up: controls fold away behind one button */
@@ -51,7 +56,7 @@ footer{grid-area:2/2;max-height:none;align-content:flex-start}#mode{flex:none;wi
 }
 </style></head><body>
 <header><h1>1 Winbrook Court, Doncaster</h1><p>Built from the Rev B plans. Furniture, finishes, planting and surroundings are illustrative.</p></header>
-<main id="stage"><p id="hint" hidden>Drag to look. Tap the floor to walk, stairs included. Arrow keys work too.</p><div id="msg"><p id="stagename" role="status">Downloading the 3D engine</p><div id="bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div><p id="pct">0%</p></div></main>
+<main id="stage"><p id="hint" hidden>Drag to look. Tap the floor to walk, stairs included. Arrow keys work too.</p><div id="tourgo" role="group" aria-label="Guided tours" hidden><button data-t="1">Tour Unit 1</button><button data-t="2">Tour Unit 2</button></div><section id="tour" aria-label="Guided tour" hidden><p id="tname" role="status"></p><p id="tsub"></p><div><button id="tback">Back</button><button id="tplay">Pause</button><button id="tnext">Next</button><button id="tother" hidden></button><button id="tend">End tour</button></div></section><div id="msg"><p id="stagename" role="status">Downloading the 3D engine</p><div id="bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div><p id="pct">0%</p></div></main>
 <footer id="panel">
 <div class="row" id="mode" role="group" aria-label="Where to look"><button data-m="out" aria-pressed="true">Outside</button><button data-m="1" aria-pressed="false">Inside Unit 1</button><button data-m="2" aria-pressed="false">Inside Unit 2</button></div>
 <button id="more" aria-expanded="false" aria-controls="panel">Options</button>
@@ -661,7 +666,7 @@ function apply(){const ins=mode!=='out',cut=mode==='cut';setGlass(ins);inner.vis
   $('views').hidden=ins;$('inside').hidden=!ins;$('hint').hidden=mode!=='walk';for(const i of['season','time'])$(i).parentElement.hidden=cut;ao.enabled=!(cut&&!cutL)&&drop<2;ao.updateGtaoMaterial({radius:mode==='walk'?.45:.9});$('plants').hidden=ins;$('tags').hidden=mode==='walk';
   for(const b of $('cuts').children)b.setAttribute('aria-pressed',cut&&+b.dataset.l===cutL);if(cut)$('room').value='';
   for(const t of tags)t.e.hidden=true;for(const t of roomTags)t.e.hidden=true;
-  size();setSun()}
+  if(tour&&!jumping)tour=null;tourCard();size();setSun()}
 function cutaway(l){mode='cut';cutL=l;fly=null;apply();const t=P(unitN===1?13.9:5.7,UN[unitN].fl[l],l?19:26.4),d=(l?21:14)*clamp(1.5/camera.aspect,1,2.1);ctl.target.copy(t);const tall=camera.aspect<1.05;camera.position.copy(t).add(tall?new T.Vector3(.01,(l?19:13)*1.02,(l?19:13)*.3):new T.Vector3(unitN===1?d*.42:-d*.42,d*.98,.01));ctl.update();dirty()}
 function listRooms(){const names=['Basement','Ground floor','First floor'];$('room').innerHTML='<option value="" disabled>Choose a room</option>'+[1,2,0].map(l=>`<optgroup label="${names[l]}">${rooms[unitN].map((r,i)=>r.L===l?`<option value="${i}">${r.name}</option>`:'').join('')}</optgroup>`).join('')}
 $('more').onclick=()=>{const o=$('panel').classList.toggle('open');$('more').setAttribute('aria-expanded',o);$('more').textContent=o?'Hide options':'Options'};
@@ -673,15 +678,62 @@ $('cuts').onclick=e=>{if(e.target.dataset.l)cutaway(+e.target.dataset.l)};
 const roomTags=[1,2].flatMap(n=>rooms[n].map(r=>{const e=document.createElement('button');e.className='tag room';e.textContent=r.name;e.hidden=true;e.onclick=()=>enter(r);stage.append(e);return{e,n,r,p:P(r.cw,r.F+.9,r.cu)}}));
 {const cv=renderer.domElement;let d=null;
  cv.addEventListener('pointerdown',e=>{if(mode!=='walk'||!e.isPrimary)return;d={x:e.clientX,y:e.clientY,m:0,k:e.pointerType==='touch'?14:6};cv.setPointerCapture(e.pointerId)});
- cv.addEventListener('pointermove',e=>{if(!d||mode!=='walk'||!e.isPrimary)return;const x=e.clientX-d.x,y=e.clientY-d.y;d.m+=Math.abs(x)+Math.abs(y);d.x=e.clientX;d.y=e.clientY;if(d.m<d.k)return;$('hint').hidden=true;me.yaw-=x*.0042;me.pitch=clamp(me.pitch+y*.0036,-1.2,1.2);aim()});
- cv.addEventListener('pointerup',e=>{if(mode==='walk'&&d&&d.m<d.k){$('hint').hidden=true;const b=cv.getBoundingClientRect(),v=new T.Vector3((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2,.5).unproject(camera).sub(camera.position).normalize();
+ cv.addEventListener('pointermove',e=>{if(!d||mode!=='walk'||!e.isPrimary)return;const x=e.clientX-d.x,y=e.clientY-d.y;d.m+=Math.abs(x)+Math.abs(y);d.x=e.clientX;d.y=e.clientY;if(d.m<d.k)return;holdTour();$('hint').hidden=true;me.yaw-=x*.0042;me.pitch=clamp(me.pitch+y*.0036,-1.2,1.2);aim()});
+ cv.addEventListener('pointerup',e=>{if(mode==='walk'&&d&&d.m<d.k){holdTour();$('hint').hidden=true;const b=cv.getBoundingClientRect(),v=new T.Vector3((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2,.5).unproject(camera).sub(camera.position).normalize();
    const k=v.y<-.02?Math.min(9,EYE/-v.y):4,h=Math.hypot(v.x,v.z)||1,L=v.y<-.02?k*h:4;walkTo={w:me.w+v.x/h*L,u:me.u-v.z/h*L};dirty()}d=null});cv.addEventListener('pointercancel',()=>{d=null});
- cv.addEventListener('wheel',e=>{if(mode!=='walk')return;e.preventDefault();const s=clamp(-e.deltaY*.003,-.3,.3);step(Math.sin(me.yaw)*s,Math.cos(me.yaw)*s);walkTo=null;dirty()},{passive:false});
+ cv.addEventListener('wheel',e=>{if(mode!=='walk')return;e.preventDefault();holdTour();const s=clamp(-e.deltaY*.003,-.3,.3);step(Math.sin(me.yaw)*s,Math.cos(me.yaw)*s);walkTo=null;dirty()},{passive:false});
  const K={ArrowUp:'f',KeyW:'f',ArrowDown:'b',KeyS:'b',ArrowLeft:'l',ArrowRight:'r',KeyA:'sl',KeyD:'sr'};
- addEventListener('keydown',e=>{if(mode!=='walk'||!K[e.code]||/SELECT|INPUT/.test(e.target.tagName)||e.ctrlKey||e.metaKey)return;e.preventDefault();keys.add(K[e.code]);walkTo=null});addEventListener('keyup',e=>keys.delete(K[e.code]));addEventListener('blur',()=>keys.clear())}
-function walk(dt){if(keys.size){const k=x=>keys.has(x)?1:0;me.yaw+=(k('r')-k('l'))*1.7*dt;const f=(k('f')-k('b'))*2.3*dt,s=(k('sr')-k('sl'))*2*dt;if(f||s)step(Math.sin(me.yaw)*f+Math.cos(me.yaw)*s,Math.cos(me.yaw)*f-Math.sin(me.yaw)*s);aim()}
+ addEventListener('keydown',e=>{if(mode!=='walk'||!K[e.code]||/SELECT|INPUT/.test(e.target.tagName)||e.ctrlKey||e.metaKey)return;e.preventDefault();holdTour();keys.add(K[e.code]);walkTo=null});addEventListener('keyup',e=>keys.delete(K[e.code]));addEventListener('blur',()=>keys.clear())}
+function walk(dt){tourTick(dt);if(keys.size){const k=x=>keys.has(x)?1:0;me.yaw+=(k('r')-k('l'))*1.7*dt;const f=(k('f')-k('b'))*2.3*dt,s=(k('sr')-k('sl'))*2*dt;if(f||s)step(Math.sin(me.yaw)*f+Math.cos(me.yaw)*s,Math.cos(me.yaw)*f-Math.sin(me.yaw)*s);aim()}
   if(walkTo){const a=walkTo.w-me.w,b=walkTo.u-me.u,L=Math.hypot(a,b),s=Math.min(L,2.6*dt);const w0=me.w,u0=me.u;if(L<.05||!step(a/L*s,b/L*s)||Math.hypot(me.w-w0,me.u-u0)<s*.15)walkTo=null;aim()}
   if(Math.abs(me.y-me.f)>.002){me.y+=(me.f-me.y)*Math.min(1,dt*9);aim()}else if(me.y!==me.f){me.y=me.f;aim()}}
+
+/* ---------- guided tour ----------
+   walks the main rooms in order; routes are searched over the same floors and solids used for walking, so they keep to doors and stairs */
+const STOPS=['Entry','Formal living','Guest bedroom','Kitchen','Dining','Living','Landing and void','Retreat and study','Bedroom 1','Bedroom 2','Master bedroom'],DWELL=5,PACE=1.7;
+let tour=null,jumping=false;
+const stopRoom=i=>rooms[unitN].find(r=>r.name===STOPS[i]);
+function route(r){const G=.1,S=solids.filter(s=>unitN===1?s[1]>9.5:s[0]<10.1);
+  const hit=(w,u,f,R)=>S.some(s=>s[5]>f+.46&&s[4]<f+1.75&&w>s[0]-R&&w<s[1]+R&&u>s[2]-R&&u<s[3]+R);
+  const key=(i,j,f)=>i+','+j+','+Math.round(f*4),far=(i,j)=>Math.hypot(me.w+i*G-r.w,me.u+j*G-r.u);
+  const heap=[],push=n=>{let i=heap.push(n)-1;while(i){const p=i-1>>1;if(heap[p].e<=n.e)break;heap[i]=heap[p];i=p}heap[i]=n};
+  const pop=()=>{const t=heap[0],n=heap.pop();if(heap.length){let i=0;for(;;){let c=2*i+1;if(c>=heap.length)break;if(c+1<heap.length&&heap[c+1].e<heap[c].e)c++;if(heap[c].e>=n.e)break;heap[i]=heap[c];i=c}heap[i]=n}return t};
+  const best=new Map(),shut=new Set(),info=new Map();push({i:0,j:0,f:me.f,g:0,e:far(0,0),from:null});
+  while(heap.length){const n=pop(),k=key(n.i,n.j,n.f);if(shut.has(k))continue;shut.add(k);
+    if(far(n.i,n.j)<.09&&Math.abs(n.f-r.F)<.3){let p=[];for(let q=n;q;q=q.from)p.unshift([me.w+q.i*G,me.u+q.j*G,q.f]);
+      /* round the corners off, wherever the rounded point is still clear */
+      for(let pass=0;pass<4;pass++)p=p.map((c,x)=>{if(!x||x===p.length-1)return c;let a=0,b=0,m=0;for(let y=Math.max(0,x-3);y<=Math.min(p.length-1,x+3);y++){a+=p[y][0];b+=p[y][1];m++}a/=m;b/=m;const f=floorAt(a,b,c[2]);return f===null||Math.abs(f-c[2])>.25||hit(a,b,f,RAD)?c:[a,b,f]});
+      return p}
+    for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){if(!a&&!b)continue;const i=n.i+a,j=n.j+b,w=me.w+i*G,u=me.u+j*G,q=key(i,j,n.f);let c=info.get(q);
+      if(!c){const f=floorAt(w,u,n.f);c={f,no:f===null||hit(w,u,f,RAD)};if(!c.no)c.tight=hit(w,u,f,.4);info.set(q,c)}
+      if(c.no)continue;const g=n.g+Math.hypot(a,b)*G*(c.tight?2.2:1),z=key(i,j,c.f);if(shut.has(z)||best.get(z)<=g)continue;best.set(z,g);push({i,j,f:c.f,g,e:g+far(i,j),from:n})}}
+  return null}
+const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+function jumpTo(i){jumping=true;enter(stopRoom(i));jumping=false;tour.i=i;tour.path=null;tour.wait=0;tour.done=false;tourCard()}
+function startTour(n){unitN=n;listRooms();tour={i:0,path:null,wait:0,v:0,paused:false,done:false};$('panel').classList.remove('open');$('more').setAttribute('aria-expanded',false);$('more').textContent='Options';jumpTo(0);$('tplay').focus({preventScroll:true})}
+function endTour(){tour=null;tourCard();$('hint').hidden=mode!=='walk'}
+function holdTour(){if(tour&&!tour.paused&&!tour.done){tour.paused=true;tour.path=null;tour.v=0;tourCard()}}
+function tourCard(){const t=tour,q=$('tourgo');$('tour').hidden=!t;q.hidden=!!t;for(const b of q.children)b.hidden=mode!=='out'&&+b.dataset.t!==unitN;if(!t)return;$('hint').hidden=true;
+  const r=stopRoom(t.i),fl=['Basement','Ground floor','First floor'][r.L];$('tname').textContent=t.done?'Tour finished':(t.path?'Walking to: ':'')+r.name;
+  $('tsub').textContent=t.done?'Look around from here, or see the other home.':t.paused?'Paused. Look around, then press Resume.':`Unit ${unitN}, ${fl.toLowerCase()}. Stop ${t.i+1} of ${STOPS.length}`;
+  $('tplay').textContent=t.paused?'Resume':'Pause';$('tback').disabled=!t.i;for(const i of['tback','tplay','tnext'])$(i).hidden=t.done;$('tother').hidden=!t.done;$('tother').textContent='Tour Unit '+(3-unitN);$('tend').textContent=t.done?'Close':'End tour'}
+function arrive(r){tour.path=null;tour.wait=0;$('room').value=rooms[unitN].indexOf(r);tourCard()}
+function nextStop(){if(tour.i>=STOPS.length-1){tour.done=true;tourCard();return}
+  if(calm.matches){jumpTo(tour.i+1);return}
+  tour.i++;setOff()}
+function setOff(){const p=route(stopRoom(tour.i));if(!p){jumpTo(tour.i);return}tour.path=p;tour.at=0;tour.v=0;tourCard()}
+function tourTick(dt){const t=tour;if(!t||t.paused||t.done)return;const r=stopRoom(t.i),turn=(y,p,k)=>{const d=wrap(y-me.yaw);me.yaw+=clamp(d*Math.min(1,dt*k),-1.7*dt,1.7*dt);me.pitch+=(p-me.pitch)*Math.min(1,dt*2.5);return Math.abs(d)};
+  if(!t.path){const face=Math.atan2(r.lw-r.w,r.lu-r.u);t.wait+=dt;if(!calm.matches){turn(face+Math.sin(Math.min(1,t.wait/DWELL)*Math.PI*2)*.32,r.down,3);aim()}if(t.wait>=DWELL)nextStop();return}
+  const p=t.path,n=p.length-1,ahead=p[Math.min(n,Math.floor(t.at)+11)],left=(n-t.at)*.11;
+  const near=Math.hypot(ahead[0]-me.w,ahead[1]-me.u),off=near>.25?turn(Math.atan2(ahead[0]-me.w,ahead[1]-me.u),clamp((ahead[2]-me.f)*.45-.06,-.5,.35),3.2):0;
+  /* slow down to turn, and ease in and out of each walk */
+  const want=PACE*Math.max(.12,Math.cos(Math.min(1.5,off)))*clamp(left/.8,.25,1);t.v+=(want-t.v)*Math.min(1,dt*4);
+  let go=t.v*dt;while(go>0&&t.at<n){const i=Math.floor(t.at),a=p[i],b=p[i+1],L=Math.hypot(b[0]-a[0],b[1]-a[1])||1e-6,rest=(i+1-t.at)*L;if(go<rest){t.at+=go/L;go=0}else{go-=rest;t.at=i+1}}
+  const i=Math.min(n-1,Math.floor(t.at)),k=t.at-i,a=p[i],b=p[i+1]??a;me.w=a[0]+(b[0]-a[0])*k;me.u=a[1]+(b[1]-a[1])*k;me.f=k<.5?a[2]:b[2];aim();if(t.at>=n)arrive(r)}
+$('tourgo').onclick=e=>{if(e.target.dataset.t)startTour(+e.target.dataset.t)};
+$('tplay').onclick=()=>{if(tour.paused){tour.paused=false;const r=stopRoom(tour.i);if(calm.matches)jumpTo(tour.i);else if(Math.hypot(me.w-r.w,me.u-r.u)>.3||Math.abs(me.f-r.F)>.3)setOff();else arrive(r)}else holdTour()};
+const skip=d=>{const i=tour.i+d;if(i<0)return;if(i>=STOPS.length){tour.paused=false;tour.path=null;tour.done=true;tourCard()}else{tour.paused=false;jumpTo(i)}};
+$('tback').onclick=()=>skip(-1);$('tnext').onclick=()=>skip(1);$('tend').onclick=endTour;$('tother').onclick=()=>startTour(3-unitN);
 
 const rt=new T.WebGLRenderTarget(4,4,{type:T.HalfFloatType,samples:lite?2:4});
 const comp=new EffectComposer(renderer,rt);comp.addPass(new RenderPass(scene,camera));
@@ -701,7 +753,7 @@ function frame(now){requestAnimationFrame(frame);const gap=now-last,dt=Math.min(
   if(mode==='cut'&&showTags)for(const{e,n,r,p}of roomTags){if(n!==unitN||r.L!==cutL)continue;v3.copy(p).project(camera);e.hidden=false;e.style.transform=`translate(${(v3.x*.5+.5)*stage.clientWidth}px,${(-v3.y*.5+.5)*stage.clientHeight}px) translate(-50%,-50%)`}else for(const t of roomTags)t.e.hidden=true;
   if(mode==='out')for(const{e,p}of tags){v3.copy(p).project(camera);e.hidden=!showTags||v3.z>1;e.style.transform=`translate(${(v3.x*.5+.5)*stage.clientWidth}px,${(-v3.y*.5+.5)*stage.clientHeight}px) translate(-50%,-100%)`}}
 stage.prepend(renderer.domElement);renderer.domElement.addEventListener('webglcontextlost',()=>{const h=$('hint');h.textContent='This device ran out of graphics memory. Reload the page to try again.';h.hidden=false});renderer.domElement.setAttribute('role','img');renderer.domElement.setAttribute('aria-label','3D model of the two attached homes. Drag to orbit, scroll or pinch to zoom.');
-const start=async s=>{if(s?.time){$('time').value=s.time;$('season').value=s.season}size();go(s?.view in VIEWS?s.view:'Street',true);setSun();if(s?.unit&&s.mode!=='out'){unitN=s.unit;listRooms();s.mode==='cut'?cutaway(s.cut):enter(rooms[unitN][s.room]??rooms[unitN][2])}await stageDone(70,'Drawing the first view');comp.render();progress(100);await new Promise(r=>setTimeout(r,60));$('msg').remove();const ro=new ResizeObserver(size);ro.observe(stage);requestAnimationFrame(frame)};
+const start=async s=>{if(s?.time){$('time').value=s.time;$('season').value=s.season}size();go(s?.view in VIEWS?s.view:'Street',true);setSun();if(s?.unit&&s.mode!=='out'){unitN=s.unit;listRooms();s.mode==='cut'?cutaway(s.cut):enter(rooms[unitN][s.room]??rooms[unitN][2])}await stageDone(70,'Drawing the first view');comp.render();tourCard();progress(100);await new Promise(r=>setTimeout(r,60));$('msg').remove();const ro=new ResizeObserver(size);ro.observe(stage);requestAnimationFrame(frame)};
 window.claude?.hot?.snapshot?.(()=>({time:$('time').value,season:$('season').value,view,mode,unit:unitN,cut:cutL,room:$('room').value}));
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
 </script></body></html>
